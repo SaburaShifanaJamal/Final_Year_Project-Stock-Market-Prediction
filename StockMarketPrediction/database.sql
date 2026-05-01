@@ -1,0 +1,19 @@
+CREATE DATABASE stock_ml;
+
+USE stock_ml;
+
+CREATE TABLE users(
+id INT AUTO_INCREMENT PRIMARY KEY,
+name VARCHAR(100),
+email VARCHAR(100),
+password VARCHAR(100)
+);
+
+CREATE TABLE predictions(
+id INT AUTO_INCREMENT PRIMARY KEY,
+user VARCHAR(100),
+algorithm VARCHAR(50),
+prediction VARCHAR(50),
+accuracy FLOAT,
+date TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

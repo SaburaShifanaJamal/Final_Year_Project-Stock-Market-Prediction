@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<h3>Candlestick Style Chart</h3>
+
+<canvas id="candle"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+
+new Chart(document.getElementById("candle"), {
+type: 'line',
+data: {
+labels: {{close | safe}},
+datasets: [{
+label: "Close Price",
+data: {{close | safe}},
+borderColor: "green"
+}]
+}
+});
+
+</script>
+
+{% endblock %}

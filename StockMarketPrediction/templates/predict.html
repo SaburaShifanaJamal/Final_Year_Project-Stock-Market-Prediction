@@ -1,0 +1,146 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<h3>Stock Price Prediction</h3>
+
+<div class="alert alert-info">
+<b>Real-Time Last Closing Price from Dataset:</b> {{last_price}}
+</div>
+
+<form method="post">
+
+<input id="open" name="open" placeholder="Open" class="form-control"><br>
+<input id="high" name="high" placeholder="High" class="form-control"><br>
+<input id="low" name="low" placeholder="Low" class="form-control"><br>
+<input id="close" name="close" placeholder="Close" class="form-control"><br>
+<input id="volume" name="volume" placeholder="Volume" class="form-control"><br>
+<input id="ma10" name="ma10" placeholder="MA10" class="form-control"><br>
+<input id="ma50" name="ma50" placeholder="MA50" class="form-control"><br>
+<input id="return" name="return" placeholder="Return" class="form-control"><br>
+
+<button type="button" class="btn btn-success" onclick="fillDownSample()">
+Generate DOWN Sample
+</button>
+
+<button type="button" class="btn btn-warning" onclick="fillUpSample()">
+Generate UP Sample
+</button>
+
+<button class="btn btn-primary">Predict</button>
+
+</form>
+
+
+{% if result %}
+
+<div class="alert alert-primary mt-4">
+
+<h4>📌 Prediction Result</h4>
+
+<p>
+<b>Real-Time Last Closing Price:</b> {{last_price}}
+</p>
+
+<hr>
+
+<h5>Individual Algorithm Predictions</h5>
+
+<ul>
+<li><b>Random Forest Predicted Price:</b> {{rf_price}}</li>
+<li><b>Decision Tree Predicted Price:</b> {{dt_price}}</li>
+<li><b>XGBoost Predicted Price:</b> {{xgb_price}}</li>
+</ul>
+
+<hr>
+
+<h4>🔹 Final Fusion Prediction (RF + DT + XGBoost)</h4>
+
+<h3 style="color:blue">{{result}}</h3>
+
+<p>
+This value represents the estimated closing price of NIFTY 50 for the next trading day.  
+The fusion prediction is calculated as the average of  
+<b>Random Forest</b>, <b>Decision Tree</b>, and <b>XGBoost</b> predictions.
+</p>
+
+<hr>
+
+<h5>Market Trend:
+{% if trend=='UP' %}
+<span style="color:green">⬆ UP</span>
+{% elif trend=='DOWN' %}
+<span style="color:red">⬇ DOWN</span>
+{% else %}
+<span style="color:orange">➡ NEUTRAL</span>
+{% endif %}
+</h5>
+
+<hr>
+
+<h4>Algorithm Accuracy</h4>
+
+<ul>
+<li>Random Forest Accuracy: {{rf_acc}}</li>
+<li>Decision Tree Accuracy: {{dt_acc}}</li>
+<li>XGBoost Accuracy: {{xgb_acc}}</li>
+</ul>
+
+<canvas id="compareChart"></canvas>
+
+</div>
+
+{% endif %}
+
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+{% if result %}
+<script>
+
+var ctx = document.getElementById('compareChart').getContext('2d');
+
+new Chart(ctx, {
+    type: 'bar',
+    data: {
+        labels: ['Random Forest','Decision Tree','XGBoost'],
+        datasets: [{
+            label: 'Algorithm Accuracy',
+            data: [{{rf_acc}}, {{dt_acc}}, {{xgb_acc}}],
+            backgroundColor: ['green','blue','orange']
+        }]
+    }
+});
+
+</script>
+{% endif %}
+
+
+<script>
+
+function fillDownSample()
+{
+ document.getElementById("open").value = {{last_price}};
+ document.getElementById("high").value = {{last_price}} + 20;
+ document.getElementById("low").value = {{last_price}} - 120;
+ document.getElementById("close").value = {{last_price}} - 80;
+ document.getElementById("volume").value = 300000;
+ document.getElementById("ma10").value = {{last_price}} - 30;
+ document.getElementById("ma50").value = {{last_price}} - 60;
+ document.getElementById("return").value = -0.02;
+}
+
+function fillUpSample()
+{
+ document.getElementById("open").value = {{last_price}};
+ document.getElementById("high").value = {{last_price}} + 150;
+ document.getElementById("low").value = {{last_price}};
+ document.getElementById("close").value = {{last_price}} + 120;
+ document.getElementById("volume").value = 350000;
+ document.getElementById("ma10").value = {{last_price}} - 10;
+ document.getElementById("ma50").value = {{last_price}} - 30;
+ document.getElementById("return").value = 0.02;
+}
+
+</script>
+
+{% endblock %}
