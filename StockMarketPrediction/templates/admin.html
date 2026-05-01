@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<h3>Admin Dashboard</h3>
+
+Total Users: {{users}} <br>
+Total Predictions: {{preds}} <br>
+
+<a href="/upload" class="btn btn-info">Upload Dataset</a>
+<a href="/export_pdf" class="btn btn-success">Export Report</a>
+<a href="/fetch_latest" class="btn btn-warning">Fetch Live Price</a>
+
+{% endblock %}

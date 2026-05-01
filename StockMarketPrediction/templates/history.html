@@ -1,0 +1,1529 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<div class="history-container">
+    <!-- Page Header -->
+    <div class="history-header">
+        <div class="header-content">
+            <div class="header-icon">
+                <i class="fas fa-history"></i>
+            </div>
+            <div class="header-text">
+                <h1 class="page-title">Prediction History</h1>
+                <p class="page-subtitle">Track all ML prediction records and analysis</p>
+            </div>
+            <div class="header-stats">
+                <div class="stat-item">
+                    <span class="stat-value">{{ data|length }}</span>
+                    <span class="stat-label">Total Predictions</span>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Action Buttons -->
+        <div class="action-buttons">
+            <button class="btn-action export-btn" onclick="exportHistory()">
+                <i class="fas fa-file-export"></i> Export CSV
+            </button>
+            <button class="btn-action filter-btn" onclick="toggleFilters()">
+                <i class="fas fa-filter"></i> Filter
+            </button>
+            <button class="btn-action refresh-btn" onclick="refreshData()">
+                <i class="fas fa-sync-alt"></i> Refresh
+            </button>
+        </div>
+    </div>
+
+    <!-- Filter Panel (Initially Hidden) -->
+    <div class="filter-panel" id="filterPanel" style="display: none;">
+        <div class="filter-header">
+            <h4><i class="fas fa-filter me-2"></i>Filter Predictions</h4>
+            <button class="btn-close-filter" onclick="toggleFilters()">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="filter-content">
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="filter-group">
+                        <label class="filter-label">User</label>
+                        <select class="filter-select" id="userFilter">
+                            <option value="">All Users</option>
+                            {% for user in users|unique(attribute='1') %}
+                            <option value="{{ user[1] }}">{{ user[1] }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="filter-group">
+                        <label class="filter-label">Algorithm</label>
+                        <select class="filter-select" id="algorithmFilter">
+                            <option value="">All Algorithms</option>
+                            <option value="Linear Regression">Linear Regression</option>
+                            <option value="Random Forest">Random Forest</option>
+                            <option value="LSTM">LSTM</option>
+                            <option value="ARIMA">ARIMA</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="filter-group">
+                        <label class="filter-label">Date Range</label>
+                        <div class="date-range">
+                            <input type="date" class="date-input" id="dateFrom">
+                            <span class="date-separator">to</span>
+                            <input type="date" class="date-input" id="dateTo">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="filter-actions">
+                <button class="btn-filter-apply" onclick="applyFilters()">
+                    Apply Filters
+                </button>
+                <button class="btn-filter-reset" onclick="resetFilters()">
+                    Reset All
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Cards -->
+    <div class="row stats-row">
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-users"></i>
+                </div>
+                <div class="stat-content">
+                    <h3 class="stat-value">{{ users|length }}</h3>
+                    <p class="stat-label">Active Users</p>
+                </div>
+                <div class="stat-trend up">
+                    <i class="fas fa-arrow-up"></i>
+                    <span>+{{ ((users|length / 10) * 100)|round|int }}%</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-brain"></i>
+                </div>
+                <div class="stat-content">
+                    <h3 class="stat-value">{{ algorithms|length }}</h3>
+                    <p class="stat-label">ML Algorithms</p>
+                </div>
+                <div class="stat-trend neutral">
+                    <i class="fas fa-minus"></i>
+                    <span>No change</span>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-chart-line"></i>
+                </div>
+                
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-clock"></i>
+                </div>
+                <div class="stat-content">
+                    <h3 class="stat-value">{{ avg_time|default('N/A') }}</h3>
+                    <p class="stat-label">Avg Processing Time</p>
+                </div>
+                <div class="stat-trend down">
+                    <i class="fas fa-arrow-down"></i>
+                    <span>-15%</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main History Table -->
+    <div class="card history-table-card">
+        <div class="card-header">
+            <div class="table-header">
+                <div>
+                    <h3 class="table-title">
+                        <i class="fas fa-table me-2"></i>
+                        Prediction Records
+                    </h3>
+                    <p class="table-subtitle">
+                        Showing <span id="recordCount">{{ data|length }}</span> predictions
+                        <span id="filterStatus" class="filter-status"></span>
+                    </p>
+                </div>
+                <div class="table-search">
+                    <div class="search-box">
+                        <i class="fas fa-search"></i>
+                        <input type="text" 
+                               id="searchInput" 
+                               placeholder="Search predictions..." 
+                               onkeyup="searchTable()">
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table history-table" id="predictionTable">
+                    <thead>
+                        <tr>
+                            <th class="user-col">
+                                <div class="th-content">
+                                    <span>User</span>
+                                    <button class="sort-btn" onclick="sortTable(0)">
+                                        <i class="fas fa-sort"></i>
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="algorithm-col">
+                                <div class="th-content">
+                                    <span>Algorithm</span>
+                                    <button class="sort-btn" onclick="sortTable(1)">
+                                        <i class="fas fa-sort"></i>
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="prediction-col">
+                                <div class="th-content">
+                                    <span>Prediction</span>
+                                    <button class="sort-btn" onclick="sortTable(2)">
+                                        <i class="fas fa-sort"></i>
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="date-col">
+                                <div class="th-content">
+                                    <span>Date & Time</span>
+                                    <button class="sort-btn" onclick="sortTable(3)">
+                                        <i class="fas fa-sort"></i>
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="confidence-col">
+                                <div class="th-content">
+                                    <span>Confidence</span>
+                                    <button class="sort-btn" onclick="sortTable(4)">
+                                        <i class="fas fa-sort"></i>
+                                    </button>
+                                </div>
+                            </th>
+                            <th class="actions-col">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        {% for d in data %}
+                        <tr class="prediction-row">
+                            <td class="user-cell">
+                                <div class="user-info">
+                                    <div class="user-avatar">
+                                        {{ d[1][0]|upper }}
+                                    </div>
+                                    <div class="user-details">
+                                        <span class="user-name">{{ d[1] }}</span>
+                                        <span class="user-email">{{ d[4] if d|length > 4 else 'N/A' }}</span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="algorithm-cell">
+                                <div class="algorithm-badge algorithm-{{ d[2]|lower|replace(' ', '-') }}">
+                                    <i class="fas fa-brain"></i>
+                                    {{ d[2] }}
+                                </div>
+                            </td>
+                            <td class="prediction-cell">
+                                <div class="prediction-value">
+                                    {% set pred_value = d[3]|float %}
+                                    {% if pred_value > 0 %}
+                                        <span class="prediction-positive">
+                                            <i class="fas fa-arrow-up"></i>
+                                            {{ "%.2f"|format(pred_value) }}%
+                                        </span>
+                                    {% elif pred_value < 0 %}
+                                        <span class="prediction-negative">
+                                            <i class="fas fa-arrow-down"></i>
+                                            {{ "%.2f"|format(pred_value|abs) }}%
+                                        </span>
+                                    {% else %}
+                                        <span class="prediction-neutral">
+                                            <i class="fas fa-minus"></i>
+                                            0.00%
+                                        </span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td class="date-cell">
+                                <div class="date-time">
+                                    <div class="date">{{ d[5] }}</div>
+                                    <div class="time">{{ d[6] if d|length > 6 else '12:00' }}</div>
+                                </div>
+                            </td>
+                            <td class="confidence-cell">
+                                <div class="confidence-meter">
+                                    <div class="confidence-bar">
+                                        {% set confidence = d[7]|default(75) %}
+                                        <div class="confidence-fill" style="width: {{ confidence }}%"></div>
+                                    </div>
+                                    <span class="confidence-value">{{ confidence }}%</span>
+                                </div>
+                            </td>
+                            <td class="actions-cell">
+                                <div class="action-buttons">
+                                    <button class="btn-action view-btn" onclick="viewDetails({{ d[0] }})" title="View Details">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                    <button class="btn-action analyze-btn" onclick="reanalyze({{ d[0] }})" title="Re-analyze">
+                                        <i class="fas fa-chart-bar"></i>
+                                    </button>
+                                    <button class="btn-action export-btn-sm" onclick="exportRow({{ d[0] }})" title="Export">
+                                        <i class="fas fa-download"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        
+                        {% if data|length == 0 %}
+                        <tr class="no-data-row">
+                            <td colspan="6">
+                                <div class="empty-state">
+                                    <div class="empty-icon">
+                                        <i class="fas fa-history"></i>
+                                    </div>
+                                    <h4>No Prediction History</h4>
+                                    <p>No prediction records found. Start analyzing stocks to see history here.</p>
+                                    <a href="/predict" class="btn-start-predicting">
+                                        <i class="fas fa-brain me-2"></i>
+                                        Start Predicting
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- Pagination -->
+            {% if data|length > 10 %}
+            <div class="table-footer">
+                <div class="pagination-info">
+                    Showing 1-10 of {{ data|length }} records
+                </div>
+                <nav class="pagination-nav">
+                    <ul class="pagination">
+                        <li class="page-item disabled">
+                            <a class="page-link" href="#">
+                                <i class="fas fa-chevron-left"></i>
+                            </a>
+                        </li>
+                        <li class="page-item active"><a class="page-link" href="#">1</a></li>
+                        <li class="page-item"><a class="page-link" href="#">2</a></li>
+                        <li class="page-item"><a class="page-link" href="#">3</a></li>
+                        <li class="page-item">
+                            <a class="page-link" href="#">
+                                <i class="fas fa-chevron-right"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Charts Section -->
+    <div class="row chart-row">
+        <div class="col-lg-8 mb-4">
+            <div class="card chart-card">
+                <div class="card-header">
+                    <h4><i class="fas fa-chart-line me-2"></i>Predictions Over Time</h4>
+                </div>
+                <div class="card-body">
+                    <div class="chart-placeholder" id="predictionsChart">
+                        <div class="chart-message">
+                            <i class="fas fa-chart-bar"></i>
+                            <p>Prediction trend chart would appear here</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4 mb-4">
+            <div class="card chart-card">
+                <div class="card-header">
+                    <h4><i class="fas fa-chart-pie me-2"></i>Algorithm Distribution</h4>
+                </div>
+                <div class="card-body">
+                    <div class="chart-placeholder" id="algorithmChart">
+                        <div class="chart-message">
+                            <i class="fas fa-chart-pie"></i>
+                            <p>Algorithm usage chart would appear here</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .history-container {
+        padding: 20px 0;
+    }
+
+    /* Header Styles */
+    .history-header {
+        background: linear-gradient(135deg, var(--primary-dark) 0%, #1e293b 100%);
+        border-radius: var(--radius-lg);
+        padding: 2rem;
+        margin-bottom: 2rem;
+        color: white;
+        position: relative;
+        overflow: hidden;
+    }
+
+    .history-header::before {
+        content: '';
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: 300px;
+        height: 300px;
+        background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0) 70%);
+    }
+
+    .header-content {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        margin-bottom: 1.5rem;
+    }
+
+    .header-icon {
+        width: 60px;
+        height: 60px;
+        background: linear-gradient(135deg, var(--primary-blue), #2563eb);
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.8rem;
+        flex-shrink: 0;
+    }
+
+    .header-text {
+        flex: 1;
+    }
+
+    .page-title {
+        font-size: 2rem;
+        font-weight: 700;
+        margin-bottom: 0.5rem;
+    }
+
+    .page-subtitle {
+        font-size: 1.1rem;
+        opacity: 0.9;
+        margin: 0;
+    }
+
+    .header-stats {
+        background: rgba(255, 255, 255, 0.15);
+        padding: 1rem 1.5rem;
+        border-radius: var(--radius-md);
+        backdrop-filter: blur(10px);
+    }
+
+    .stat-item {
+        text-align: center;
+    }
+
+    .stat-value {
+        font-size: 2rem;
+        font-weight: 700;
+        display: block;
+        line-height: 1;
+    }
+
+    .stat-label {
+        font-size: 0.9rem;
+        opacity: 0.9;
+    }
+
+    /* Action Buttons */
+    .action-buttons {
+        display: flex;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+
+    .btn-action {
+        padding: 10px 20px;
+        border: none;
+        border-radius: var(--radius-md);
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .export-btn {
+        background: linear-gradient(135deg, var(--success-green), #059669);
+        color: white;
+    }
+
+    .filter-btn {
+        background: linear-gradient(135deg, var(--warning-amber), #eab308);
+        color: white;
+    }
+
+    .refresh-btn {
+        background: linear-gradient(135deg, var(--primary-blue), #2563eb);
+        color: white;
+    }
+
+    .btn-action:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md);
+    }
+
+    /* Filter Panel */
+    .filter-panel {
+        background: white;
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-md);
+        margin-bottom: 2rem;
+        overflow: hidden;
+    }
+
+    .filter-header {
+        background: #f8fafc;
+        padding: 1rem 1.5rem;
+        border-bottom: 1px solid #e2e8f0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .filter-header h4 {
+        margin: 0;
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--text-primary);
+    }
+
+    .btn-close-filter {
+        background: none;
+        border: none;
+        color: var(--text-secondary);
+        cursor: pointer;
+        font-size: 1.2rem;
+        padding: 0;
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 4px;
+        transition: all 0.3s ease;
+    }
+
+    .btn-close-filter:hover {
+        background: #e2e8f0;
+        color: var(--danger-red);
+    }
+
+    .filter-content {
+        padding: 1.5rem;
+    }
+
+    .filter-group {
+        margin-bottom: 1rem;
+    }
+
+    .filter-label {
+        display: block;
+        font-weight: 500;
+        margin-bottom: 0.5rem;
+        color: var(--text-primary);
+    }
+
+    .filter-select {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid #e2e8f0;
+        border-radius: var(--radius-md);
+        background: white;
+        font-size: 0.95rem;
+        transition: all 0.3s ease;
+    }
+
+    .filter-select:focus {
+        border-color: var(--primary-blue);
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        outline: none;
+    }
+
+    .date-range {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .date-input {
+        flex: 1;
+        padding: 10px 12px;
+        border: 1px solid #e2e8f0;
+        border-radius: var(--radius-md);
+        font-size: 0.95rem;
+    }
+
+    .date-separator {
+        color: var(--text-secondary);
+        font-size: 0.9rem;
+    }
+
+    .filter-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 1.5rem;
+    }
+
+    .btn-filter-apply {
+        background: var(--primary-blue);
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: var(--radius-md);
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .btn-filter-reset {
+        background: #f8fafc;
+        color: var(--text-secondary);
+        border: 1px solid #e2e8f0;
+        padding: 10px 20px;
+        border-radius: var(--radius-md);
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .btn-filter-apply:hover {
+        background: #2563eb;
+        transform: translateY(-1px);
+    }
+
+    .btn-filter-reset:hover {
+        background: #e2e8f0;
+    }
+
+    /* Statistics Cards */
+    .stats-row {
+        margin-bottom: 2rem;
+    }
+
+    .stat-card {
+        background: white;
+        border-radius: var(--radius-lg);
+        padding: 1.5rem;
+        box-shadow: var(--shadow-md);
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+        height: 100%;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-5px);
+        box-shadow: var(--shadow-lg);
+    }
+
+    .stat-icon {
+        width: 50px;
+        height: 50px;
+        border-radius: var(--radius-md);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        color: white;
+        flex-shrink: 0;
+    }
+
+    .stat-card:nth-child(1) .stat-icon {
+        background: linear-gradient(135deg, var(--primary-blue), #2563eb);
+    }
+
+    .stat-card:nth-child(2) .stat-icon {
+        background: linear-gradient(135deg, var(--purple-accent), #7c3aed);
+    }
+
+    .stat-card:nth-child(3) .stat-icon {
+        background: linear-gradient(135deg, var(--success-green), #059669);
+    }
+
+    .stat-card:nth-child(4) .stat-icon {
+        background: linear-gradient(135deg, var(--warning-amber), #eab308);
+    }
+
+    .stat-content {
+        flex: 1;
+    }
+
+    .stat-value {
+        font-size: 1.8rem;
+        font-weight: 700;
+        margin: 0;
+        line-height: 1;
+    }
+
+    .stat-label {
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+        margin: 5px 0 0 0;
+    }
+
+    .stat-trend {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        padding: 4px 8px;
+        border-radius: 12px;
+    }
+
+    .stat-trend.up {
+        color: var(--success-green);
+        background: rgba(16, 185, 129, 0.1);
+    }
+
+    .stat-trend.down {
+        color: var(--danger-red);
+        background: rgba(239, 68, 68, 0.1);
+    }
+
+    .stat-trend.neutral {
+        color: var(--text-secondary);
+        background: rgba(148, 163, 184, 0.1);
+    }
+
+    /* History Table Card */
+    .history-table-card {
+        border: none;
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-md);
+        margin-bottom: 2rem;
+    }
+
+    .card-header {
+        background: white;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 1.25rem 1.5rem;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0 !important;
+    }
+
+    .table-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+
+    .table-title {
+        margin: 0;
+        font-size: 1.25rem;
+        font-weight: 600;
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+    }
+
+    .table-subtitle {
+        margin: 0.25rem 0 0 0;
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+    }
+
+    .filter-status {
+        color: var(--primary-blue);
+        font-weight: 500;
+    }
+
+    .table-search {
+        flex-shrink: 0;
+    }
+
+    .search-box {
+        position: relative;
+        width: 300px;
+    }
+
+    .search-box i {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--text-secondary);
+    }
+
+    .search-box input {
+        width: 100%;
+        padding: 10px 12px 10px 40px;
+        border: 1px solid #e2e8f0;
+        border-radius: var(--radius-md);
+        font-size: 0.95rem;
+        transition: all 0.3s ease;
+    }
+
+    .search-box input:focus {
+        border-color: var(--primary-blue);
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        outline: none;
+    }
+
+    /* Table Styles */
+    .history-table {
+        margin: 0;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .history-table thead th {
+        border-bottom: 2px solid #e2e8f0;
+        font-weight: 600;
+        color: var(--text-secondary);
+        padding: 1rem 0.75rem;
+        background: #f8fafc;
+        position: sticky;
+        top: 0;
+        z-index: 10;
+    }
+
+    .history-table tbody tr {
+        transition: background-color 0.2s ease;
+        border-bottom: 1px solid #e2e8f0;
+    }
+
+    .history-table tbody tr:hover {
+        background-color: #f8fafc;
+    }
+
+    .history-table td {
+        padding: 1rem 0.75rem;
+        vertical-align: middle;
+    }
+
+    .th-content {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .sort-btn {
+        background: none;
+        border: none;
+        color: var(--text-secondary);
+        cursor: pointer;
+        padding: 0;
+        font-size: 0.8rem;
+        transition: color 0.3s ease;
+    }
+
+    .sort-btn:hover {
+        color: var(--primary-blue);
+    }
+
+    /* User Cell */
+    .user-info {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .user-avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--primary-blue), #2563eb);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-weight: 600;
+        font-size: 0.9rem;
+        flex-shrink: 0;
+    }
+
+    .user-details {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .user-name {
+        font-weight: 500;
+        font-size: 0.95rem;
+    }
+
+    .user-email {
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+    }
+
+    /* Algorithm Cell */
+    .algorithm-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 0.85rem;
+        font-weight: 500;
+    }
+
+    .algorithm-linear-regression {
+        background: rgba(59, 130, 246, 0.1);
+        color: var(--primary-blue);
+    }
+
+    .algorithm-random-forest {
+        background: rgba(16, 185, 129, 0.1);
+        color: var(--success-green);
+    }
+
+    .algorithm-lstm {
+        background: rgba(245, 158, 11, 0.1);
+        color: var(--warning-amber);
+    }
+
+    .algorithm-arima {
+        background: rgba(139, 92, 246, 0.1);
+        color: var(--purple-accent);
+    }
+
+    /* Prediction Cell */
+    .prediction-value {
+        font-weight: 600;
+        font-size: 1rem;
+    }
+
+    .prediction-positive {
+        color: var(--success-green);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .prediction-negative {
+        color: var(--danger-red);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .prediction-neutral {
+        color: var(--text-secondary);
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    /* Date Cell */
+    .date-time {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .date {
+        font-weight: 500;
+        font-size: 0.9rem;
+    }
+
+    .time {
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+    }
+
+    /* Confidence Cell */
+    .confidence-meter {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .confidence-bar {
+        flex: 1;
+        height: 6px;
+        background: #e2e8f0;
+        border-radius: 3px;
+        overflow: hidden;
+    }
+
+    .confidence-fill {
+        height: 100%;
+        border-radius: 3px;
+        background: linear-gradient(90deg, var(--success-green), #84cc16);
+    }
+
+    .confidence-value {
+        font-size: 0.85rem;
+        font-weight: 500;
+        color: var(--text-secondary);
+        min-width: 40px;
+        text-align: right;
+    }
+
+    /* Actions Cell */
+    .action-buttons {
+        display: flex;
+        gap: 8px;
+    }
+
+    .btn-action {
+        width: 32px;
+        height: 32px;
+        border: none;
+        border-radius: var(--radius-md);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        font-size: 0.9rem;
+    }
+
+    .view-btn {
+        background: rgba(59, 130, 246, 0.1);
+        color: var(--primary-blue);
+    }
+
+    .analyze-btn {
+        background: rgba(16, 185, 129, 0.1);
+        color: var(--success-green);
+    }
+
+    .export-btn-sm {
+        background: rgba(139, 92, 246, 0.1);
+        color: var(--purple-accent);
+    }
+
+    .btn-action:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-sm);
+    }
+
+    /* Empty State */
+    .no-data-row td {
+        padding: 3rem 1rem;
+    }
+
+    .empty-state {
+        text-align: center;
+        padding: 2rem;
+    }
+
+    .empty-icon {
+        width: 80px;
+        height: 80px;
+        background: #f8fafc;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 1.5rem;
+        font-size: 2rem;
+        color: var(--text-secondary);
+    }
+
+    .empty-state h4 {
+        font-size: 1.25rem;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+        color: var(--text-primary);
+    }
+
+    .empty-state p {
+        color: var(--text-secondary);
+        margin-bottom: 1.5rem;
+        max-width: 400px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+
+    .btn-start-predicting {
+        display: inline-flex;
+        align-items: center;
+        background: var(--primary-blue);
+        color: white;
+        padding: 10px 20px;
+        border-radius: var(--radius-md);
+        text-decoration: none;
+        font-weight: 500;
+        transition: all 0.3s ease;
+    }
+
+    .btn-start-predicting:hover {
+        background: #2563eb;
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-md);
+        text-decoration: none;
+        color: white;
+    }
+
+    /* Table Footer */
+    .table-footer {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 1rem 0.75rem;
+        border-top: 1px solid #e2e8f0;
+        margin-top: 1rem;
+    }
+
+    .pagination-info {
+        font-size: 0.9rem;
+        color: var(--text-secondary);
+    }
+
+    .pagination-nav {
+        display: flex;
+        align-items: center;
+    }
+
+    .pagination {
+        margin: 0;
+        display: flex;
+        gap: 4px;
+    }
+
+    .page-item .page-link {
+        border: 1px solid #e2e8f0;
+        color: var(--text-secondary);
+        padding: 6px 12px;
+        font-size: 0.9rem;
+        border-radius: var(--radius-md);
+    }
+
+    .page-item.active .page-link {
+        background: var(--primary-blue);
+        border-color: var(--primary-blue);
+        color: white;
+    }
+
+    .page-item:not(.active) .page-link:hover {
+        background: #f8fafc;
+        color: var(--primary-blue);
+    }
+
+    /* Charts Section */
+    .chart-row {
+        margin-bottom: 2rem;
+    }
+
+    .chart-card {
+        border: none;
+        border-radius: var(--radius-lg);
+        box-shadow: var(--shadow-md);
+        height: 100%;
+    }
+
+    .chart-card .card-header {
+        background: white;
+        border-bottom: 1px solid #e2e8f0;
+        padding: 1.25rem 1.5rem;
+    }
+
+    .chart-card .card-header h4 {
+        margin: 0;
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--text-primary);
+        display: flex;
+        align-items: center;
+    }
+
+    .chart-card .card-body {
+        padding: 1.5rem;
+    }
+
+    .chart-placeholder {
+        height: 300px;
+        background: #f8fafc;
+        border-radius: var(--radius-md);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-secondary);
+    }
+
+    .chart-message {
+        text-align: center;
+    }
+
+    .chart-message i {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+        opacity: 0.5;
+    }
+
+    .chart-message p {
+        margin: 0;
+        font-size: 0.95rem;
+    }
+
+    /* Responsive Design */
+    @media (max-width: 992px) {
+        .header-content {
+            flex-direction: column;
+            text-align: center;
+            gap: 15px;
+        }
+        
+        .table-header {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        
+        .search-box {
+            width: 100%;
+        }
+        
+        .date-range {
+            flex-direction: column;
+            gap: 10px;
+        }
+    }
+
+    @media (max-width: 768px) {
+        .history-header {
+            padding: 1.5rem;
+        }
+        
+        .page-title {
+            font-size: 1.5rem;
+        }
+        
+        .action-buttons {
+            flex-direction: column;
+        }
+        
+        .btn-action {
+            width: 100%;
+            justify-content: center;
+        }
+        
+        .history-table {
+            font-size: 0.9rem;
+        }
+        
+        .action-buttons {
+            flex-direction: row;
+            justify-content: center;
+        }
+    }
+
+    @media (max-width: 576px) {
+        .stat-card {
+            flex-direction: column;
+            text-align: center;
+            padding: 1rem;
+        }
+        
+        .user-info {
+            flex-direction: column;
+            text-align: center;
+            gap: 8px;
+        }
+        
+        .confidence-meter {
+            flex-direction: column;
+            gap: 8px;
+            align-items: stretch;
+        }
+        
+        .table-footer {
+            flex-direction: column;
+            gap: 1rem;
+            text-align: center;
+        }
+    }
+</style>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Initialize table sorting
+        let sortDirection = true;
+        
+        // Set current date for date filters
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('dateTo').value = today;
+        
+        const weekAgo = new Date();
+        weekAgo.setDate(weekAgo.getDate() - 7);
+        document.getElementById('dateFrom').value = weekAgo.toISOString().split('T')[0];
+        
+        // Animate table rows on load
+        const tableRows = document.querySelectorAll('.prediction-row');
+        tableRows.forEach((row, index) => {
+            row.style.opacity = '0';
+            row.style.transform = 'translateY(20px)';
+            row.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+            
+            setTimeout(() => {
+                row.style.opacity = '1';
+                row.style.transform = 'translateY(0)';
+            }, index * 50);
+        });
+    });
+    
+    // Toggle filter panel visibility
+    function toggleFilters() {
+        const panel = document.getElementById('filterPanel');
+        const isVisible = panel.style.display === 'block';
+        panel.style.display = isVisible ? 'none' : 'block';
+        
+        // Animate the panel
+        if (!isVisible) {
+            panel.style.opacity = '0';
+            panel.style.transform = 'translateY(-10px)';
+            panel.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
+            
+            setTimeout(() => {
+                panel.style.opacity = '1';
+                panel.style.transform = 'translateY(0)';
+            }, 10);
+        }
+    }
+    
+    // Apply filters to table
+    function applyFilters() {
+        const userFilter = document.getElementById('userFilter').value.toLowerCase();
+        const algorithmFilter = document.getElementById('algorithmFilter').value.toLowerCase();
+        const dateFrom = new Date(document.getElementById('dateFrom').value);
+        const dateTo = new Date(document.getElementById('dateTo').value);
+        
+        const rows = document.querySelectorAll('.prediction-row');
+        let visibleCount = 0;
+        
+        rows.forEach(row => {
+            const userName = row.querySelector('.user-name').textContent.toLowerCase();
+            const algorithm = row.querySelector('.algorithm-badge').textContent.toLowerCase();
+            const dateText = row.querySelector('.date').textContent;
+            const rowDate = new Date(dateText);
+            
+            let showRow = true;
+            
+            // Apply user filter
+            if (userFilter && !userName.includes(userFilter)) {
+                showRow = false;
+            }
+            
+            // Apply algorithm filter
+            if (algorithmFilter && !algorithm.includes(algorithmFilter)) {
+                showRow = false;
+            }
+            
+            // Apply date filter
+            if (dateFrom && dateTo) {
+                if (rowDate < dateFrom || rowDate > dateTo) {
+                    showRow = false;
+                }
+            }
+            
+            // Show/hide row
+            row.style.display = showRow ? '' : 'none';
+            if (showRow) visibleCount++;
+        });
+        
+        // Update record count
+        document.getElementById('recordCount').textContent = visibleCount;
+        
+        // Update filter status
+        const filterStatus = document.getElementById('filterStatus');
+        if (userFilter || algorithmFilter || dateFrom || dateTo) {
+            filterStatus.textContent = ' (filtered)';
+            filterStatus.style.color = 'var(--primary-blue)';
+        } else {
+            filterStatus.textContent = '';
+        }
+        
+        // Show/hide empty state
+        const emptyState = document.querySelector('.no-data-row');
+        if (emptyState) {
+            emptyState.style.display = visibleCount === 0 ? '' : 'none';
+        }
+        
+        // Close filter panel
+        toggleFilters();
+    }
+    
+    // Reset all filters
+    function resetFilters() {
+        document.getElementById('userFilter').value = '';
+        document.getElementById('algorithmFilter').value = '';
+        
+        const today = new Date().toISOString().split('T')[0];
+        const weekAgo = new Date();
+        weekAgo.setDate(weekAgo.getDate() - 7);
+        
+        document.getElementById('dateFrom').value = weekAgo.toISOString().split('T')[0];
+        document.getElementById('dateTo').value = today;
+        
+        applyFilters();
+    }
+    
+    // Search table function
+    function searchTable() {
+        const input = document.getElementById('searchInput');
+        const filter = input.value.toLowerCase();
+        const rows = document.querySelectorAll('.prediction-row');
+        let visibleCount = 0;
+        
+        rows.forEach(row => {
+            const text = row.textContent.toLowerCase();
+            const showRow = text.includes(filter);
+            row.style.display = showRow ? '' : 'none';
+            if (showRow) visibleCount++;
+        });
+        
+        document.getElementById('recordCount').textContent = visibleCount;
+        
+        // Show/hide empty state
+        const emptyState = document.querySelector('.no-data-row');
+        if (emptyState) {
+            emptyState.style.display = visibleCount === 0 ? '' : 'none';
+        }
+    }
+    
+    // Sort table by column
+    function sortTable(columnIndex) {
+        const table = document.getElementById('predictionTable');
+        const tbody = table.querySelector('tbody');
+        const rows = Array.from(tbody.querySelectorAll('.prediction-row'));
+        const sortDirection = table.getAttribute('data-sort-dir') === 'asc' ? 'desc' : 'asc';
+        
+        rows.sort((a, b) => {
+            let aValue, bValue;
+            
+            switch(columnIndex) {
+                case 0: // User
+                    aValue = a.querySelector('.user-name').textContent;
+                    bValue = b.querySelector('.user-name').textContent;
+                    break;
+                case 1: // Algorithm
+                    aValue = a.querySelector('.algorithm-badge').textContent;
+                    bValue = b.querySelector('.algorithm-badge').textContent;
+                    break;
+                case 2: // Prediction
+                    aValue = parseFloat(a.querySelector('.prediction-value').textContent);
+                    bValue = parseFloat(b.querySelector('.prediction-value').textContent);
+                    break;
+                case 3: // Date
+                    aValue = new Date(a.querySelector('.date').textContent);
+                    bValue = new Date(b.querySelector('.date').textContent);
+                    break;
+                case 4: // Confidence
+                    aValue = parseFloat(a.querySelector('.confidence-value').textContent);
+                    bValue = parseFloat(b.querySelector('.confidence-value').textContent);
+                    break;
+                default:
+                    aValue = a.cells[columnIndex].textContent;
+                    bValue = b.cells[columnIndex].textContent;
+            }
+            
+            if (sortDirection === 'asc') {
+                return aValue > bValue ? 1 : -1;
+            } else {
+                return aValue < bValue ? 1 : -1;
+            }
+        });
+        
+        // Clear table and add sorted rows
+        while (tbody.firstChild) {
+            tbody.removeChild(tbody.firstChild);
+        }
+        
+        rows.forEach(row => tbody.appendChild(row));
+        
+        // Update sort direction
+        table.setAttribute('data-sort-dir', sortDirection);
+        
+        // Update sort icons
+        const sortButtons = table.querySelectorAll('.sort-btn');
+        sortButtons.forEach((btn, index) => {
+            const icon = btn.querySelector('i');
+            if (index === columnIndex) {
+                icon.className = sortDirection === 'asc' ? 'fas fa-sort-up' : 'fas fa-sort-down';
+            } else {
+                icon.className = 'fas fa-sort';
+            }
+        });
+    }
+    
+    // View prediction details
+    function viewDetails(predictionId) {
+        alert(`Viewing details for prediction ID: ${predictionId}\n\nThis would open a detailed view modal in a real application.`);
+        // In a real app: window.location.href = `/prediction/${predictionId}`;
+    }
+    
+    // Re-analyze prediction
+    function reanalyze(predictionId) {
+        if (confirm('Do you want to re-analyze this prediction with current market data?')) {
+            alert(`Re-analyzing prediction ID: ${predictionId}\n\nThis would trigger a new analysis in a real application.`);
+            // In a real app: window.location.href = `/reanalyze/${predictionId}`;
+        }
+    }
+    
+    // Export single row
+    function exportRow(predictionId) {
+        alert(`Exporting prediction ID: ${predictionId}\n\nThis would download the prediction data as CSV in a real application.`);
+        // In a real app: window.location.href = `/export/${predictionId}`;
+    }
+    
+    // Export all history
+    function exportHistory() {
+        if (confirm('Export all prediction history as CSV?')) {
+            alert('Exporting all prediction history...\n\nIn a real application, this would download a CSV file with all records.');
+            // In a real app: window.location.href = '/export/history';
+        }
+    }
+    
+    // Refresh data
+    function refreshData() {
+        const refreshBtn = document.querySelector('.refresh-btn');
+        const icon = refreshBtn.querySelector('i');
+        
+        // Add loading animation
+        refreshBtn.disabled = true;
+        icon.className = 'fas fa-spinner fa-spin';
+        
+        setTimeout(() => {
+            // In a real app, this would fetch fresh data
+            alert('Data refreshed! In a real application, this would fetch the latest data from the server.');
+            
+            // Reset button state
+            refreshBtn.disabled = false;
+            icon.className = 'fas fa-sync-alt';
+        }, 1000);
+    }
+</script>
+
+{% endblock %}

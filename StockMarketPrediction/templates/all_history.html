@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<h3>All Users Prediction History</h3>
+
+<table class="table table-bordered">
+
+<tr>
+<th>User</th>
+<th>Algorithm</th>
+<th>Prediction</th>
+<th>Accuracy / Info</th>
+<th>Date</th>
+</tr>
+
+{% for d in data %}
+
+<tr>
+<td>{{d[0]}}</td>
+<td>{{d[1]}}</td>
+<td>{{d[2]}}</td>
+<td>{{d[3]}}</td>
+<td>{{d[4]}}</td>
+</tr>
+
+{% endfor %}
+
+</table>
+
+{% endblock %}
